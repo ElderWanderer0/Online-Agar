@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agar.io Clone - Ultimate Smooth Network</title>
+    <style>
+        :root { --bg-color: #f2fbff; --box-bg: white; --text-color: #333; --input-bg: white; --input-border: #ccc; --panel-bg: #f0f0f0; --btn-bg: #fff; --tips-bg: #f9f9f9; --tips-text: #555; }
+        body.dark-theme { --bg-color: #111; --box-bg: #222; --text-color: #eee; --input-bg: #333; --input-border: #555; --panel-bg: #2a2a2a; --btn-bg: #444; --tips-bg: #333; --tips-text: #ccc; }
+        body { margin: 0; padding: 0; overflow: hidden; background-color: var(--bg-color); font-family: 'Segoe UI', Tahoma, sans-serif; transition: background-color 0.3s; }
+        #gameCanvas { display: block; }
+        #start-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); display: flex; justify-content: center; align-items: center; z-index: 100; }
+        .start-box { background: var(--box-bg); padding: 30px; border-radius: 10px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.5); width: 320px; transition: background-color 0.3s; }
+        .start-box h1 { margin-top: 0; color: var(--text-color); }
+        #nickname { width: 80%; padding: 10px; margin-bottom: 15px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text-color); border-radius: 5px; font-size: 16px; text-align: center; }
+        .btn { padding: 10px 20px; color: white; border: none; border-radius: 5px; font-size: 16px; cursor: pointer; width: 100%; margin-bottom: 10px; font-weight: bold; }
+        #play-btn { background-color: #4CAF50; } #play-btn:hover { background-color: #45a049; }
+        #spectate-btn { background-color: #2196F3; } #spectate-btn:hover { background-color: #1976D2; }
+        #settings-toggle-btn { background-color: #666; padding: 8px 20px; } #settings-toggle-btn:hover { background-color: #555; }
+        #settings-panel { display: none; margin-top: 15px; padding: 15px; background: var(--panel-bg); border-radius: 8px; text-align: left; font-size: 15px; color: var(--text-color); }
+        .keybind-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .keybind-btn { padding: 6px 15px; background: var(--btn-bg); color: var(--text-color); border: 2px solid var(--input-border); border-radius: 5px; cursor: pointer; font-weight: bold; min-width: 90px; text-align: center; }
+        .tips-container { margin-top: 15px; padding: 15px; background: var(--tips-bg); border-radius: 8px; text-align: left; font-size: 14px; color: var(--tips-text); }
+        #leaderboard { position: absolute; top: 15px; right: 15px; background: rgba(0, 0, 0, 0.5); color: white; padding: 10px 20px; border-radius: 8px; pointer-events: none; width: auto; min-width: 160px; max-width: 250px; }
+        #leaderboard h3 { margin: 0 0 10px 0; font-size: 18px; text-align: center; }
+        #leaderboard ol { margin: 0; padding-left: 20px; font-size: 15px; }
+        #leaderboard li { margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #score-display { position: absolute; left: 20px; bottom: 20px; color: white; font-size: 26px; font-weight: bold; text-shadow: 1px 1px 3px rgba(0,0,0,0.8); pointer-events: none; }
+        #stats-display { position: absolute; top: 15px; left: 15px; background: rgba(0, 0, 0, 0.5); color: #00ff00; padding: 5px 15px; border-radius: 5px; font-family: monospace; font-size: 16px; font-weight: bold; pointer-events: none; text-shadow: 1px 1px 2px black; }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <div class="start-box">
+            <h1 id="game-title">Agar.io Online</h1>
+            <input type="text" id="nickname" placeholder="Enter Nickname..." maxlength="15" />
+            
+            <button id="play-btn" class="btn">Play Game</button>
+            <button id="spectate-btn" class="btn">Spectate 👁️</button>
+            <button id="settings-toggle-btn" class="btn">Settings ⚙️</button>
+            
+            <div id="settings-panel">
+                <div class="keybind-row"><span>Dark Theme:</span><button id="btn-toggle-theme" class="keybind-btn">OFF</button></div>
+                <div class="keybind-row"><span>Feed Key:</span><button id="btn-bind-feed" class="keybind-btn">W</button></div>
+                <div class="keybind-row"><span>Split Key:</span><button id="btn-bind-split" class="keybind-btn">SPACE</button></div>
+                <div class="keybind-row"><span>Double Split:</span><button id="btn-bind-double-split" class="keybind-btn">D</button></div>
+            </div>
+            
+            <div class="tips-container">
+                <b>Spectate Mode:</b> Fareyi ekranın kenarlarına götürerek süzül!
+            </div>
+        </div>
+    </div>
+
+    <div id="stats-display">Ping: -- ms | FPS: --</div>
+
+    <div id="leaderboard">
+        <h3>Leaderboard</h3>
+        <ol id="lb-list"></ol>
+    </div>
+    <div id="score-display">Score: 0</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width, height;
+        function resize() { width = window.innerWidth; height = window.innerHeight; canvas.width = width; canvas.height = height; }
+        window.addEventListener('resize', resize); resize();
+
+        const MAP_SIZE = 8000;
+        let gameState = { players: {}, foods: [], viruses: [], ejectedMass: [] };
+        
+        // --- YUMUŞATICI (LERP) OBJELERİ ---
+        let renderPlayers = {};
+        let renderEjected = {}; // Yeni: Atılan W'ler için pürüzsüzleştirici
+        let renderViruses = {}; // Yeni: İtilen virüsler için pürüzsüzleştirici
+        
+        let camera = { x: MAP_SIZE/2, y: MAP_SIZE/2, scale: 1 };
+        let targetZoom = 1;
+        let scrollZoom = 1;
+        let isPlaying = false;
+        let isSpectating = false;
+        let mouse = { x: width / 2, y: height / 2 };
+        let isDarkTheme = false;
+
+        let keyBinds = { feed: 'w', split: ' ', doubleSplit: 'd' };
+        let waitingForBind = null; 
+        let keys = {};
+        let lastWTime = 0;
+        const W_COOLDOWN = 150; 
+
+        let ping = 0;
+        let frameCount = 0;
+        let lastFpsTime = performance.now();
+        
+        setInterval(() => { socket.emit('ping', Date.now()); }, 1000);
+        socket.on('pong', (serverTime) => { ping = Date.now() - serverTime; });
+
+        document.getElementById('settings-toggle-btn').addEventListener('click', () => {
+            let p = document.getElementById('settings-panel'); 
+            p.style.display = p.style.display === 'block' ? 'none' : 'block';
+        });
+
+        document.getElementById('btn-toggle-theme').addEventListener('click', (e) => {
+            isDarkTheme = !isDarkTheme; e.target.innerText = isDarkTheme ? 'ON' : 'OFF';
+            document.body.classList.toggle('dark-theme', isDarkTheme);
+        });
+
+        function setupBindBtn(type, btnId) {
+            let btn = document.getElementById(btnId);
+            btn.addEventListener('click', () => { btn.innerText = 'Press Key...'; waitingForBind = { type: type, btn: btn }; });
+        }
+        setupBindBtn('feed', 'btn-bind-feed'); setupBindBtn('split', 'btn-bind-split'); setupBindBtn('doubleSplit', 'btn-bind-double-split');
+
+        document.getElementById('play-btn').addEventListener('click', () => {
+            let amIAlive = gameState.players[socket.id] && gameState.players[socket.id].cells.length > 0;
+            if (amIAlive) {
+                document.getElementById('start-screen').style.display = 'none';
+                isPlaying = true; isSpectating = false; return;
+            }
+            const nick = document.getElementById('nickname').value.trim();
+            socket.emit('joinGame', nick);
+            document.getElementById('start-screen').style.display = 'none';
+            isPlaying = true; isSpectating = false;
+        });
+
+        document.getElementById('spectate-btn').addEventListener('click', () => {
+            let amIAlive = gameState.players[socket.id] && gameState.players[socket.id].cells.length > 0;
+            if (amIAlive) {
+                document.getElementById('start-screen').style.display = 'none';
+                isPlaying = true; isSpectating = false; return;
+            }
+            document.getElementById('start-screen').style.display = 'none';
+            isPlaying = false; isSpectating = true;
+        });
+
+        window.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+        window.addEventListener('wheel', (e) => { scrollZoom = e.deltaY > 0 ? Math.max(0.7, scrollZoom - 0.1) : Math.min(3.5, scrollZoom + 0.1); });
+
+        window.addEventListener('keydown', (e) => {
+            if (waitingForBind) {
+                e.preventDefault();
+                let isSpace = (e.key === ' ' || e.key === 'Spacebar');
+                waitingForBind.btn.innerText = isSpace ? 'SPACE' : e.key.toUpperCase();
+                keyBinds[waitingForBind.type] = isSpace ? ' ' : e.key.toLowerCase();
+                waitingForBind = null; return;
+            }
+
+            if (e.key === 'Escape') {
+                let screen = document.getElementById('start-screen');
+                screen.style.display = screen.style.display === 'none' ? 'flex' : 'none';
+            }
+
+            if (!isPlaying || document.activeElement.tagName === 'INPUT') return;
+
+            let keyL = e.key.toLowerCase();
+            let isSpace = (e.key === ' ' || e.key === 'Spacebar');
+            let exactX = (mouse.x - width / 2) / camera.scale + camera.x;
+            let exactY = (mouse.y - height / 2) / camera.scale + camera.y;
+
+            if (keyL === keyBinds.feed || (isSpace && keyBinds.feed === ' ')) {
+                if (!keys['feed']) {
+                    socket.emit('action', { type: 'feed', x: exactX, y: exactY });
+                    lastWTime = Date.now();
+                }
+                keys['feed'] = true;
+            }
+            if (keyL === keyBinds.split || (isSpace && keyBinds.split === ' ')) {
+                if (!keys['split']) { socket.emit('action', { type: 'split', x: exactX, y: exactY }); }
+                keys['split'] = true;
+            }
+            if (keyL === keyBinds.doubleSplit || (isSpace && keyBinds.doubleSplit === ' ')) {
+                if (!keys['doubleSplit']) {
+                    socket.emit('action', { type: 'split', x: exactX, y: exactY });
+                    setTimeout(() => socket.emit('action', { type: 'split', x: exactX, y: exactY }), 35); 
+                }
+                keys['doubleSplit'] = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            let keyL = e.key.toLowerCase();
+            let isSpace = (e.key === ' ' || e.key === 'Spacebar');
+            if (keyL === keyBinds.feed || (isSpace && keyBinds.feed === ' ')) keys['feed'] = false;
+            if (keyL === keyBinds.split || (isSpace && keyBinds.split === ' ')) keys['split'] = false;
+            if (keyL === keyBinds.doubleSplit || (isSpace && keyBinds.doubleSplit === ' ')) keys['doubleSplit'] = false;
+        });
+
+        socket.on('gameState', (state) => { gameState = state; });
+        socket.on('youDied', () => {
+            isPlaying = false;
+            document.getElementById('start-screen').style.display = 'flex';
+            document.getElementById('game-title').innerText = "Game Over! You Died.";
+        });
+
+        function updateClient() {
+            let now = performance.now(); frameCount++;
+            if (now - lastFpsTime >= 1000) {
+                let color = ping < 50 ? '#00ff00' : (ping < 100 ? '#ffff00' : '#ff0000');
+                document.getElementById('stats-display').style.color = color;
+                document.getElementById('stats-display').innerText = `Ping: ${ping}ms | FPS: ${frameCount}`;
+                frameCount = 0; lastFpsTime = now;
+            }
+
+            // 1. OYUNCU ENTERPOLASYONU
+            for (let id in gameState.players) {
+                let sPlayer = gameState.players[id];
+                if (!renderPlayers[id] || renderPlayers[id].cells.length !== sPlayer.cells.length) {
+                    renderPlayers[id] = {
+                        id: sPlayer.id, name: sPlayer.name, color: sPlayer.color, score: sPlayer.score,
+                        cells: sPlayer.cells.map(c => ({ x: c.x, y: c.y, vr: c.vr, mass: c.mass }))
+                    };
+                } else {
+                    let rPlayer = renderPlayers[id];
+                    rPlayer.score = sPlayer.score;
+                    for (let i = 0; i < rPlayer.cells.length; i++) {
+                        rPlayer.cells[i].x += (sPlayer.cells[i].x - rPlayer.cells[i].x) * 0.3;
+                        rPlayer.cells[i].y += (sPlayer.cells[i].y - rPlayer.cells[i].y) * 0.3;
+                        rPlayer.cells[i].vr += (sPlayer.cells[i].vr - rPlayer.cells[i].vr) * 0.3;
+                        rPlayer.cells[i].mass = sPlayer.cells[i].mass;
+                    }
+                }
+            }
+            for (let id in renderPlayers) { if (!gameState.players[id]) delete renderPlayers[id]; }
+
+            // 2. W (EJECTED MASS) ENTERPOLASYONU (Yeni: Takılma hissini tamamen çözer)
+            let currentEjects = {};
+            gameState.ejectedMass.forEach(em => {
+                currentEjects[em.id] = true;
+                if (!renderEjected[em.id]) {
+                    renderEjected[em.id] = { x: em.x, y: em.y, r: em.r, color: em.color };
+                } else {
+                    renderEjected[em.id].x += (em.x - renderEjected[em.id].x) * 0.4;
+                    renderEjected[em.id].y += (em.y - renderEjected[em.id].y) * 0.4;
+                }
+            });
+            for (let id in renderEjected) { if (!currentEjects[id]) delete renderEjected[id]; }
+
+            // 3. VİRÜS ENTERPOLASYONU (Yeni: İtilen virüsler pürüzsüz kayar)
+            let currentViruses = {};
+            gameState.viruses.forEach(v => {
+                currentViruses[v.id] = true;
+                if (!renderViruses[v.id]) {
+                    renderViruses[v.id] = { x: v.x, y: v.y, vr: v.vr };
+                } else {
+                    renderViruses[v.id].x += (v.x - renderViruses[v.id].x) * 0.4;
+                    renderViruses[v.id].y += (v.y - renderViruses[v.id].y) * 0.4;
+                    renderViruses[v.id].vr += (v.vr - renderViruses[v.id].vr) * 0.4;
+                }
+            });
+            for (let id in renderViruses) { if (!currentViruses[id]) delete renderViruses[id]; }
+
+            // Kamera ve Kontrol Mantığı
+            if (isPlaying && renderPlayers[socket.id]) {
+                let myPlayer = renderPlayers[socket.id];
+                
+                let targetX = (mouse.x - width / 2) / camera.scale + camera.x;
+                let targetY = (mouse.y - height / 2) / camera.scale + camera.y;
+                socket.emit('input', { x: targetX, y: targetY });
+
+                if (keys['feed'] && Date.now() - lastWTime >= W_COOLDOWN) {
+                    socket.emit('action', { type: 'feed', x: targetX, y: targetY });
+                    lastWTime = Date.now();
+                }
+
+                let centerX = 0, centerY = 0;
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                let tMass = 0;
+
+                myPlayer.cells.forEach(cell => {
+                    tMass += cell.mass;
+                    centerX += cell.x; centerY += cell.y;
+                    minX = Math.min(minX, cell.x - cell.vr); maxX = Math.max(maxX, cell.x + cell.vr);
+                    minY = Math.min(minY, cell.y - cell.vr); maxY = Math.max(maxY, cell.y + cell.vr);
+                });
+                
+                if (myPlayer.cells.length > 0) { centerX /= myPlayer.cells.length; centerY /= myPlayer.cells.length; }
+                document.getElementById('score-display').innerText = "Score: " + Math.floor(tMass);
+                
+                let largestMass = Math.max(...myPlayer.cells.map(c => c.mass));
+                let massScale = Math.pow(largestMass || 20, -0.15) * 1.5; 
+                
+                let spreadWidth = maxX - minX; let spreadHeight = maxY - minY;
+                let spreadMax = Math.max(spreadWidth, spreadHeight);
+                
+                let requiredScale = massScale;
+                if (spreadMax > 0 && myPlayer.cells.length > 1) {
+                    requiredScale = (Math.min(width, height) * 0.45) / spreadMax;
+                    requiredScale = Math.max(requiredScale, massScale * 0.7); 
+                }
+
+                let baseScale = Math.min(massScale, requiredScale); 
+                baseScale = Math.max(0.9, baseScale); 
+                let finalTargetScale = baseScale * scrollZoom;
+
+                camera.scale += (finalTargetScale - camera.scale) * 0.05;
+                camera.x += (centerX - camera.x) * 0.1;
+                camera.y += (centerY - camera.y) * 0.1;
+            } 
+            else if (isSpectating) {
+                let specDx = mouse.x - width / 2;
+                let specDy = mouse.y - height / 2;
+                camera.x += specDx * 0.02; camera.y += specDy * 0.02;
+                camera.x = Math.max(0, Math.min(MAP_SIZE, camera.x)); camera.y = Math.max(0, Math.min(MAP_SIZE, camera.y));
+                
+                let spectateZoomLevel = 0.35;
+                camera.scale += ((spectateZoomLevel * scrollZoom) - camera.scale) * 0.05;
+            }
+
+            draw();
+            requestAnimationFrame(updateClient);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+            ctx.save();
+            ctx.translate(width/2 - camera.x * camera.scale, height/2 - camera.y * camera.scale);
+            ctx.scale(camera.scale, camera.scale);
+
+            ctx.strokeStyle = isDarkTheme ? '#333' : '#e0e0e0'; ctx.lineWidth = 1;
+            const viewLeft = camera.x - (width/2)/camera.scale; const viewRight = camera.x + (width/2)/camera.scale;
+            const viewTop = camera.y - (height/2)/camera.scale; const viewBottom = camera.y + (height/2)/camera.scale;
+            const startX = Math.floor(Math.max(0, viewLeft) / 50) * 50; const endX = Math.min(MAP_SIZE, viewRight);
+            const startY = Math.floor(Math.max(0, viewTop) / 50) * 50; const endY = Math.min(MAP_SIZE, viewBottom);
+            ctx.beginPath();
+            for (let x = startX; x <= endX; x += 50) { ctx.moveTo(x, startY); ctx.lineTo(x, endY); }
+            for (let y = startY; y <= endY; y += 50) { ctx.moveTo(startX, y); ctx.lineTo(endX, y); }
+            ctx.stroke();
+
+            let drawList = [];
+            
+            // Hareketsiz olan yemleri doğrudan gameState'den çiziyoruz
+            gameState.foods.forEach(f => drawList.push({type: 'food', item: f, radius: f.r}));
+            
+            // Atılan kütleleri ve virüsleri artık yumuşatılmış objeden çiziyoruz!
+            for (let id in renderEjected) { drawList.push({type: 'eject', item: renderEjected[id], radius: renderEjected[id].r}); }
+            for (let id in renderViruses) { drawList.push({type: 'virus', item: renderViruses[id], radius: renderViruses[id].vr}); }
+            
+            let sortedPlayers = [];
+            for (let id in renderPlayers) {
+                let p = renderPlayers[id];
+                sortedPlayers.push(p);
+                p.cells.forEach(c => drawList.push({type: 'player', item: c, player: p, radius: c.vr}));
+            }
+            
+            drawList.sort((a, b) => a.radius - b.radius);
+
+            drawList.forEach(obj => {
+                let r = obj.radius; let x = obj.item.x; let y = obj.item.y;
+                if (obj.type === 'food' || obj.type === 'eject') {
+                    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+                    ctx.fillStyle = obj.item.color; ctx.fill();
+                } else if (obj.type === 'virus') {
+                    ctx.beginPath();
+                    let spikes = 30; let innerRadius = r * 0.9;
+                    for (let i = 0; i < spikes * 2; i++) {
+                        let rad = (i * Math.PI) / spikes; let dist = (i % 2 === 0) ? r : innerRadius;
+                        if (i === 0) ctx.moveTo(x + Math.cos(rad) * dist, y + Math.sin(rad) * dist);
+                        else ctx.lineTo(x + Math.cos(rad) * dist, y + Math.sin(rad) * dist);
+                    }
+                    ctx.closePath(); ctx.fillStyle = '#33ff33'; ctx.fill();
+                    ctx.lineWidth = 3; ctx.strokeStyle = '#22cc22'; ctx.stroke();
+                } else if (obj.type === 'player') {
+                    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+                    ctx.fillStyle = obj.player.color; ctx.fill();
+                    ctx.lineWidth = Math.max(3, r * 0.05); ctx.strokeStyle = '#00000033'; ctx.stroke();
+                    if (r > 15) {
+                        ctx.fillStyle = 'white'; ctx.font = `bold ${r * 0.4}px sans-serif`;
+                        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.lineWidth = r * 0.05; ctx.strokeStyle = 'black';
+                        ctx.strokeText(obj.player.name, x, y); ctx.fillText(obj.player.name, x, y);
+                        ctx.font = `bold ${r * 0.25}px sans-serif`;
+                        ctx.strokeText(Math.floor(obj.item.mass), x, y + r * 0.4); ctx.fillText(Math.floor(obj.item.mass), x, y + r * 0.4);
+                    }
+                }
+            });
+
+            ctx.strokeStyle = 'rgba(255,0,0,0.3)'; ctx.lineWidth = 10; ctx.strokeRect(0,0,MAP_SIZE,MAP_SIZE);
+            ctx.restore();
+
+            sortedPlayers.sort((a,b) => b.score - a.score);
+            let lbHtml = '';
+            sortedPlayers.slice(0, 10).forEach(p => {
+                let color = p.id === socket.id ? '#4CAF50' : 'white';
+                lbHtml += `<li style="color:${color};"><span>${p.name}</span> <b style="float:right;">${p.score}</b></li>`;
+            });
+            document.getElementById('lb-list').innerHTML = lbHtml;
+        }
+
+        requestAnimationFrame(updateClient);
+    </script>
+</body>
+</html>
